@@ -1,9 +1,8 @@
 const GRAPHQL_URL = "https://api.linear.app/graphql";
 
 const BUG_LABEL_ID = "d2570691-23b3-4bd2-b693-48a492bf8cf7";
+const SENTRY_FEEDBACK_LABEL_ID = "5b81c824-fea0-4f99-95bc-7b1c91ec0153";
 const SUPPORT_TEAM_ID = "3b9aee92-192d-47b8-a2d4-8ff39fcafaf8";
-const PRODUCT_TEAM_ID = "39f20970-2166-4bf6-99fb-2fee512843f7";
-const SENTRY_TEAM_ID = "dbd6b8c8-2229-47c1-becc-ed81c3abc569";
 
 async function linearQuery(query, variables = {}) {
   const res = await fetch(GRAPHQL_URL, {
@@ -46,20 +45,10 @@ export async function GET() {
         ) {
           nodes { ${ISSUE_FIELDS} }
         }
-        productBugs: issues(
+        sentryFeedback: issues(
           filter: {
-            team: { id: { eq: "${PRODUCT_TEAM_ID}" } }
-            labels: { id: { eq: "${BUG_LABEL_ID}" } }
-          }
-          first: 250
-          orderBy: createdAt
-        ) {
-          nodes { ${ISSUE_FIELDS} }
-        }
-        sentryBugs: issues(
-          filter: {
-            team: { id: { eq: "${SENTRY_TEAM_ID}" } }
-            labels: { id: { eq: "${BUG_LABEL_ID}" } }
+            team: { id: { eq: "${SUPPORT_TEAM_ID}" } }
+            labels: { id: { eq: "${SENTRY_FEEDBACK_LABEL_ID}" } }
           }
           first: 250
           orderBy: createdAt
@@ -76,14 +65,11 @@ export async function GET() {
       return Response.json({ error: "Linear API returned errors", details: data.errors }, { status: 500 });
     }
 
-    const normalize = (issue, isSentry = false) => {
+    const normalize = (issue, isSentryFeedback = false) => {
       const creatorName = issue.creator?.name || "Unknown";
-      // Handle email addresses: "chloe@farmshare.co" → "Chloe"
-      // Handle names: "Chloe Smith" → "Chloe"
       let firstName = creatorName.includes("@")
         ? creatorName.split("@")[0].replace(/[._-]/g, " ").split(" ")[0]
         : creatorName.split(" ")[0];
-      // Capitalize first letter
       firstName = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase();
 
       let assigneeName = issue.assignee?.name || null;
@@ -100,7 +86,7 @@ export async function GET() {
         priority: issue.priorityLabel === "No priority" ? null : issue.priorityLabel,
         status: issue.state.name,
         statusType: issue.state.type,
-        createdBy: isSentry ? "Customer" : firstName,
+        createdBy: isSentryFeedback ? "Customer" : firstName,
         assignee: assigneeName,
         createdAt: issue.createdAt.split("T")[0],
         completedAt: issue.completedAt ? issue.completedAt.split("T")[0] : null,
@@ -109,11 +95,10 @@ export async function GET() {
 
     const bugs = [
       ...(data.data.supportBugs?.nodes || []).map((i) => normalize(i)),
-      ...(data.data.productBugs?.nodes || []).map((i) => normalize(i)),
-      ...(data.data.sentryBugs?.nodes || []).map((i) => normalize(i, true)),
+      ...(data.data.sentryFeedback?.nodes || []).map((i) => normalize(i, true)),
     ];
 
-    // Deduplicate by ID (in case a bug has both Bug label and is in multiple queries)
+    // Deduplicate by ID (in case an issue has both Bug and Sentry Feedback labels)
     const seen = new Set();
     const uniqueBugs = bugs.filter((b) => {
       if (seen.has(b.id)) return false;
