@@ -59,6 +59,7 @@ export async function GET() {
         sentryBugs: issues(
           filter: {
             team: { id: { eq: "${SENTRY_TEAM_ID}" } }
+            labels: { id: { eq: "${BUG_LABEL_ID}" } }
           }
           first: 250
           orderBy: createdAt
@@ -77,9 +78,22 @@ export async function GET() {
 
     const normalize = (issue, isSentry = false) => {
       const creatorName = issue.creator?.name || "Unknown";
-      // For Sentry team issues, reporter is always "Customer"
-      // For others, use first name
-      const firstName = creatorName.split(" ")[0];
+      // Handle email addresses: "chloe@farmshare.co" → "Chloe"
+      // Handle names: "Chloe Smith" → "Chloe"
+      let firstName = creatorName.includes("@")
+        ? creatorName.split("@")[0].replace(/[._-]/g, " ").split(" ")[0]
+        : creatorName.split(" ")[0];
+      // Capitalize first letter
+      firstName = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase();
+
+      let assigneeName = issue.assignee?.name || null;
+      if (assigneeName) {
+        assigneeName = assigneeName.includes("@")
+          ? assigneeName.split("@")[0].replace(/[._-]/g, " ").split(" ")[0]
+          : assigneeName.split(" ")[0];
+        assigneeName = assigneeName.charAt(0).toUpperCase() + assigneeName.slice(1).toLowerCase();
+      }
+
       return {
         id: issue.identifier,
         title: issue.title,
@@ -87,7 +101,7 @@ export async function GET() {
         status: issue.state.name,
         statusType: issue.state.type,
         createdBy: isSentry ? "Customer" : firstName,
-        assignee: issue.assignee?.name?.split(" ")[0] || null,
+        assignee: assigneeName,
         createdAt: issue.createdAt.split("T")[0],
         completedAt: issue.completedAt ? issue.completedAt.split("T")[0] : null,
       };
