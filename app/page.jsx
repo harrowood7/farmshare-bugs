@@ -28,46 +28,54 @@ function getAge(bug, today) {
   return bug.completedAt ? daysBetween(bug.createdAt, bug.completedAt) : daysBetween(bug.createdAt, today);
 }
 
+function toDateStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return toDateStr(dt);
+}
+
 function getDateRange(period, today) {
-  const t = new Date(today);
+  const [y, m, d] = today.split("-").map(Number);
+  const t = new Date(y, m - 1, d); // local midnight — no UTC ambiguity
   const day = t.getDay();
   switch (period) {
     case "last_7": {
-      const end = new Date(t);
-      const start = new Date(t); start.setDate(t.getDate() - 6);
-      return [start, end];
+      return [addDays(today, -7), today];
     }
     case "this_week": {
-      const mon = new Date(t); mon.setDate(t.getDate() - ((day + 6) % 7));
-      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
-      return [mon, sun];
+      const monOff = (day + 6) % 7;
+      return [addDays(today, -monOff), addDays(today, 6 - monOff)];
     }
     case "last_week": {
-      const mon = new Date(t); mon.setDate(t.getDate() - ((day + 6) % 7) - 7);
-      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
-      return [mon, sun];
+      const monOff = (day + 6) % 7;
+      return [addDays(today, -monOff - 7), addDays(today, -monOff - 1)];
     }
-    case "this_month": {
-      return [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 0)];
-    }
-    case "last_month": {
-      return [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)];
-    }
+    case "this_month":
+      return [toDateStr(new Date(y, m - 1, 1)), toDateStr(new Date(y, m, 0))];
+    case "last_month":
+      return [toDateStr(new Date(y, m - 2, 1)), toDateStr(new Date(y, m - 1, 0))];
     case "this_quarter": {
-      const qm = Math.floor(t.getMonth() / 3) * 3;
-      return [new Date(t.getFullYear(), qm, 1), new Date(t.getFullYear(), qm + 3, 0)];
+      const qm = Math.floor((m - 1) / 3) * 3;
+      return [toDateStr(new Date(y, qm, 1)), toDateStr(new Date(y, qm + 3, 0))];
     }
     case "last_quarter": {
-      const qm = Math.floor(t.getMonth() / 3) * 3 - 3;
-      const y = qm < 0 ? t.getFullYear() - 1 : t.getFullYear();
-      const m = ((qm % 12) + 12) % 12;
-      return [new Date(y, m, 1), new Date(y, m + 3, 0)];
+      const qm = Math.floor((m - 1) / 3) * 3 - 3;
+      const qy = qm < 0 ? y - 1 : y;
+      const qm2 = ((qm % 12) + 12) % 12;
+      return [toDateStr(new Date(qy, qm2, 1)), toDateStr(new Date(qy, qm2 + 3, 0))];
     }
     default: return [null, null];
   }
 }
 
-function fmt(d) { return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
+function fmtDateStr(s) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 export default function BugDashboard() {
   const [bugs, setBugs] = useState([]);
@@ -83,7 +91,7 @@ export default function BugDashboard() {
   const [sortCol, setSortCol] = useState("severity");
   const [sortDir, setSortDir] = useState("asc");
 
-  const TODAY = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const TODAY = useMemo(() => toDateStr(new Date()), []);
 
   useEffect(() => {
     async function fetchBugs() {
@@ -125,7 +133,7 @@ export default function BugDashboard() {
     if (timePeriod === "all") return bugs;
     const [start, end] = getDateRange(timePeriod, TODAY);
     if (!start) return bugs;
-    return bugs.filter(b => { const d = new Date(b.createdAt); return d >= start && d <= end; });
+    return bugs.filter(b => b.createdAt >= start && b.createdAt <= end);
   }, [timePeriod, bugs, TODAY]);
 
   const filtered = useMemo(() => {
@@ -196,7 +204,7 @@ export default function BugDashboard() {
   const maxAssignee = Math.max(...Object.values(assigneesMap), 1);
 
   const [rangeStart, rangeEnd] = timePeriod !== "all" ? getDateRange(timePeriod, TODAY) : [null, null];
-  const periodLabel = timePeriod === "all" ? "All Time" : rangeStart ? `${fmt(rangeStart)} \u2013 ${fmt(rangeEnd)}` : "";
+  const periodLabel = timePeriod === "all" ? "All Time" : rangeStart ? `${fmtDateStr(rangeStart)} \u2013 ${fmtDateStr(rangeEnd)}` : "";
 
   const periods = [
     ["all", "All Time"], ["last_7", "Last 7 Days"], ["this_week", "This Week"],
