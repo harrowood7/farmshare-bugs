@@ -1,3 +1,6 @@
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const GRAPHQL_URL = "https://api.linear.app/graphql";
 
 const BUG_LABEL_ID = "d2570691-23b3-4bd2-b693-48a492bf8cf7";
@@ -113,7 +116,7 @@ export async function GET() {
       { bugs: uniqueBugs, fetchedAt: new Date().toISOString() },
       {
         headers: {
-          "Cache-Control": "s-maxage=60, stale-while-revalidate=300",
+          "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       }
     );
